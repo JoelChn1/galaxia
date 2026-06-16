@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Galaxia de Rocío ✨</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif}
+canvas{display:block;position:absolute;top:0;left:0;z-index:1}
+#ui{
+  position:fixed;bottom:22px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:12px;
+  background:rgba(10,0,28,0.85);
+  border:1.5px solid rgba(192,132,252,0.6);
+  border-radius:50px;padding:10px 22px;
+  z-index:100;pointer-events:all;
+  box-shadow:0 0 28px rgba(192,132,252,0.35),0 2px 8px rgba(0,0,0,0.6);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  min-width:260px;max-width:90vw;user-select:none;
+}
+#playbtn{
+  background:rgba(192,132,252,0.15);
+  border:1.5px solid rgba(232,121,249,0.5);
+  border-radius:50%;width:38px;height:38px;
+  color:#e879f9;font-size:16px;cursor:pointer;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .2s,transform .15s;position:relative;z-index:30;flex-shrink:0;
+}
+#playbtn:hover{background:rgba(192,132,252,0.35);transform:scale(1.1);}
+#song-info{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;}
+#song-title{color:#f0abfc;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#progress{height:6px;border-radius:3px;background:rgba(255,255,255,0.12);cursor:pointer;position:relative;overflow:hidden;}
+#bar{height:100%;width:0%;background:linear-gradient(90deg,#e879f9,#818cf8);border-radius:3px;transition:width .1s linear;}
+#ttime{color:#a78bfa;font-size:11px;min-width:72px;text-align:right;font-variant-numeric:tabular-nums;}
+#hint{
+  position:fixed;top:18px;left:50%;transform:translateX(-50%);
+  color:rgba(200,160,255,0.55);font-size:12px;letter-spacing:.05em;
+  pointer-events:none;animation:fadeHint 4s ease forwards;
+}
+@keyframes fadeHint{0%{opacity:0}30%{opacity:1}80%{opacity:1}100%{opacity:0}}
+#zoom-label{
+  position:fixed;top:18px;right:18px;
+  color:rgba(192,132,252,0.45);font-size:11px;
+  pointer-events:none;z-index:50;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="overlay" style="position:fixed;inset:0;z-index:2;touch-action:none;"></div>
+<div id="hint">Arrastra para girar · Scroll para zoom</div>
+<div id="zoom-label">Zoom: ×1.0</div>
+<div id="ui">
+  <button id="playbtn" title="Reproducir">▶</button>
+  <div id="song-info">
+    <div id="song-title">♪ Ludovico Einaudi — Experience</div>
+    <div id="progress"><div id="bar"></div></div>
+  </div>
+  <div id="ttime">0:00 / 0:00</div>
+</div>
+<audio id="aud" loop preload="auto" style="display:none">
+  <source src="https://res.cloudinary.com/ddloedstr/video/upload/v1781362652/Ludovico_Einaudi_-_Experience_crmho1.mp3" type="audio/mpeg">
+</audio>
+<script src="https://cdn.jsdelivr.net/npm/three@0.148.0/build/three.min.js"></script>
+<script>
+// ============================================================
+//  FRASES – 3 idiomas + capa extra de zoom profundo
+// ============================================================
+const PHRASES_ES = [
+  "Eres mágica, Rocío ✨","Mi princesa favorita 💜","Llevas luz donde vas",
+  "Tu sonrisa ilumina el universo","Eres un sueño hecho realidad",
+  "Rocío, mi estrella más brillante","Tan hermosa por dentro y fuera",
+  "Eres única e irrepetible","Rocío, gracias por existir",
+  "Tu risa es mi canción favorita","Eres infinitamente valiosa",
+  "Rocío, princesa de las estrellas","Brillas más que cualquier estrella",
+  "Eres mi galaxia entera 💫","Tu corazón es de oro, Rocío",
+  "Eres la magia que necesitaba","Tu presencia ilumina todo",
+  "Rocío, eres perfecta tal como eres","Nunca dejes de brillar",
+  "Tu alma es pura y hermosa","Rocío, eres mi todo 💖"
+];
+const PHRASES_EN = [
+  "You are magic, Rocío ✨","My favorite princess 💜","You carry light wherever you go",
+  "Your smile lights up the universe","You are a dream come true",
+  "Rocío, my brightest star","Beautiful inside and out",
+  "You are one of a kind","Rocío, thank you for existing",
+  "Your laughter is my favorite sound","You are infinitely precious",
+  "Rocío, princess of the stars","You shine brighter than any star",
+  "You are my entire galaxy 💫","Your heart is made of gold",
+  "You are the magic I needed","Your presence lights everything up",
+  "Rocío, you are perfect as you are","Never stop shining, Rocío",
+  "Your soul is pure and beautiful","Rocío, you are my everything 💖"
+];
+const PHRASES_JP = [
+  "ロシオ、あなたは魔法 ✨","大好きなお姫様 💜","あなたの光が世界を照らす",
+  "あなたの笑顔は宇宙を輝かせる","夢が現実になった瞬間",
+  "ロシオ、一番輝く星","内も外も美しい",
+  "あなたはただ一人","ロシオ、存在してくれてありがとう",
+  "あなたの笑い声が大好き","あなたは無限に大切",
+  "星の王女、ロシオ","どの星より輝いている",
+  "あなたは私の銀河 💫","あなたの心は黄金",
+  "あなたの魂は純粋で美しい","ロシオ、永遠に輝いて 💖"
+];
+// Capa extra – aparece solo al hacer zoom muy afuera (dist > 700)
+const PHRASES_DEEP = [
+  "...en cada rincón de la galaxia, tu nombre","Rocío, hasta las constelaciones te nombran",
+  "El universo entero te conoce, Rocío 🌌","Más allá de las estrellas, sigues brillando",
+  "Cada planeta guarda un secreto tuyo 💜","Eres la razón de toda esta luz",
+  "Rocío, incluso el cosmos te admira","Entre millones de estrellas, tú eres la más especial",
+  "La galaxia entera canta tu nombre ✨","Rocío, eres eterna como las estrellas",
+  "Wherever the universe expands, you're there","Among the stars your name echoes forever",
+  "The cosmos was made to hold your light","Every galaxy knows your name, Rocío 💫",
+  "You are as vast as the universe itself","Infinite, like space — that's you, Rocío",
+  "宇宙の果てまであなたの名前が響く","ロシオ、あなたは宇宙そのもの 🌌",
+  "星と星の間にあなたの光がある","無限の宇宙があなたを愛している 💖"
+];
+
+
+// ============================================================
+//  RENDERER
+// ============================================================
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x00000a);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 8000);
+let camDist=520, rotX=0.22, rotY=0, targetDist=520;
+
+window.addEventListener('resize', ()=>{
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ============================================================
+//  NEBULOSAS
+// ============================================================
+function makeNebTex(w,h,cx,cy,r,col){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const g=c.getContext('2d');
+  const gr=g.createRadialGradient(cx,cy,0,cx,cy,r);
+  gr.addColorStop(0,col+'55'); gr.addColorStop(0.45,col+'20'); gr.addColorStop(1,col+'00');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  return new THREE.CanvasTexture(c);
+}
+[
+  {w:2048,h:2048,cx:1024,cy:800,r:900,col:'#9333ea',ox:-200,oy:80,oz:-1400,sc:3000},
+  {w:2048,h:2048,cx:900,cy:1100,r:750,col:'#3b82f6',ox:300,oy:-100,oz:-1600,sc:2600},
+  {w:1024,h:1024,cx:512,cy:512,r:480,col:'#ec4899',ox:-600,oy:200,oz:-1200,sc:2200},
+  {w:1024,h:1024,cx:512,cy:512,r:480,col:'#f97316',ox:500,oy:-300,oz:-1800,sc:2000},
+  {w:1024,h:1024,cx:512,cy:512,r:400,col:'#06b6d4',ox:700,oy:300,oz:-1500,sc:1800},
+].forEach(n=>{
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:makeNebTex(n.w,n.h,n.cx,n.cy,n.r,n.col),
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.65
+  }));
+  sp.scale.set(n.sc,n.sc,1); sp.position.set(n.ox,n.oy,n.oz); scene.add(sp);
+});
+
+// Banda Vía Láctea
+(()=>{
+  const c=document.createElement('canvas'); c.width=4096; c.height=512;
+  const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,512);
+  gr.addColorStop(0,'rgba(100,60,180,0)'); gr.addColorStop(0.5,'rgba(130,80,220,0.15)'); gr.addColorStop(1,'rgba(100,60,180,0)');
+  g.fillStyle=gr; g.fillRect(0,0,4096,512);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  sp.scale.set(8000,1200,1); sp.position.set(0,0,-2000); sp.rotation.z=0.3; scene.add(sp);
+})();
+
+// ============================================================
+//  ESTRELLAS
+// ============================================================
+function makeStarField(count,spread,size,opacity){
+  const g=new THREE.BufferGeometry();
+  const p=new Float32Array(count*3), col=new Float32Array(count*3);
+  const sc=[[1,1,1],[0.8,0.85,1],[1,0.95,0.8],[0.9,0.7,1],[0.7,0.9,1]];
+  for(let i=0;i<count;i++){
+    const r=spread*(0.3+Math.random()*0.7), th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1);
+    p[i*3]=r*Math.sin(ph)*Math.cos(th); p[i*3+1]=r*Math.cos(ph); p[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+    const s=sc[Math.floor(Math.random()*sc.length)];
+    col[i*3]=s[0]; col[i*3+1]=s[1]; col[i*3+2]=s[2];
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({size,vertexColors:true,depthWrite:false,transparent:true,opacity,blending:THREE.AdditiveBlending}));
+  scene.add(pts); return pts;
+}
+const stars1=makeStarField(6000,5000,1.8,0.9);
+const stars2=makeStarField(3000,3000,2.4,0.75);
+const stars3=makeStarField(1500,1500,3.2,0.6);
+
+(()=>{
+  const g=new THREE.BufferGeometry(); const p=new Float32Array(80*3);
+  for(let i=0;i<80;i++){
+    const r=1200+Math.random()*2000, th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1);
+    p[i*3]=r*Math.sin(ph)*Math.cos(th); p[i*3+1]=r*Math.cos(ph); p[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({size:5,color:0xfff0ff,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.8,transparent:true})));
+})();
+
+(()=>{
+  const g=new THREE.BufferGeometry(); const p=new Float32Array(800*3);
+  for(let i=0;i<800;i++){
+    const r=160+Math.random()*80, th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1);
+    p[i*3]=r*Math.sin(ph)*Math.cos(th); p[i*3+1]=r*Math.cos(ph); p[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  const dust=new THREE.Points(g,new THREE.PointsMaterial({size:2.8,color:0xc084fc,depthWrite:false,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending}));
+  scene.add(dust); scene.userData.dust=dust;
+})();
+
+// ============================================================
+//  PLANETA
+// ============================================================
+const planetGroup=new THREE.Group(); scene.add(planetGroup);
+
+function makePlanetTex(){
+  const c=document.createElement('canvas'); c.width=1024; c.height=512;
+  const g=c.getContext('2d');
+  const bg=g.createLinearGradient(0,0,1024,512);
+  bg.addColorStop(0,'#1a0533'); bg.addColorStop(0.3,'#2d1b69'); bg.addColorStop(0.6,'#1e3a8a'); bg.addColorStop(1,'#1a0533');
+  g.fillStyle=bg; g.fillRect(0,0,1024,512);
+  [[0.15,'rgba(192,132,252,0.25)'],[0.28,'rgba(96,165,250,0.18)'],[0.42,'rgba(232,121,249,0.2)'],
+   [0.58,'rgba(129,140,248,0.22)'],[0.72,'rgba(192,132,252,0.15)'],[0.86,'rgba(96,165,250,0.18)']].forEach(([y,col])=>{
+    const bw=Math.random()*28+12; g.fillStyle=col; g.fillRect(0,y*512-bw/2,1024,bw);
+  });
+  for(let i=0;i<18;i++){
+    const x=Math.random()*1024, y=Math.random()*512, r=15+Math.random()*38;
+    const gr2=g.createRadialGradient(x,y,0,x,y,r);
+    gr2.addColorStop(0,'rgba(233,168,252,0.35)'); gr2.addColorStop(1,'rgba(233,168,252,0)');
+    g.fillStyle=gr2; g.beginPath(); g.ellipse(x,y,r,r*0.5,Math.random()*Math.PI,0,Math.PI*2); g.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function makeBumpTex(){
+  const c=document.createElement('canvas'); c.width=256; c.height=128;
+  const g=c.getContext('2d');
+  for(let i=0;i<800;i++){
+    g.fillStyle=`rgba(${100+Math.random()*50},${80+Math.random()*40},${150+Math.random()*50},${Math.random()*0.5})`;
+    g.fillRect(Math.random()*256,Math.random()*128,2+Math.random()*4,1+Math.random()*3);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const planetMesh=new THREE.Mesh(
+  new THREE.SphereGeometry(55,64,64),
+  new THREE.MeshPhongMaterial({map:makePlanetTex(),bumpMap:makeBumpTex(),bumpScale:0.8,
+    specular:new THREE.Color(0x4a1d96),shininess:60,
+    emissive:new THREE.Color(0x1a0533),emissiveIntensity:0.3})
+);
+planetGroup.add(planetMesh);
+
+planetGroup.add(new THREE.Mesh(
+  new THREE.SphereGeometry(60,64,64),
+  new THREE.MeshPhongMaterial({color:0x7c3aed,transparent:true,opacity:0.22,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false})
+));
+
+function makeRingTex(){
+  const c=document.createElement('canvas'); c.width=512; c.height=64;
+  const g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,512,0);
+  gr.addColorStop(0,'rgba(192,132,252,0)'); gr.addColorStop(0.1,'rgba(192,132,252,0.6)');
+  gr.addColorStop(0.3,'rgba(129,140,248,0.8)'); gr.addColorStop(0.5,'rgba(232,121,249,0.5)');
+  gr.addColorStop(0.7,'rgba(129,140,248,0.7)'); gr.addColorStop(0.9,'rgba(192,132,252,0.4)');
+  gr.addColorStop(1,'rgba(192,132,252,0)');
+  g.fillStyle=gr; g.fillRect(0,0,512,64);
+  return new THREE.CanvasTexture(c);
+}
+const ring=new THREE.Mesh(new THREE.RingGeometry(75,130,128),
+  new THREE.MeshBasicMaterial({map:makeRingTex(),side:THREE.DoubleSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+ring.rotation.x=Math.PI/2.5; planetGroup.add(ring);
+const ring2=new THREE.Mesh(new THREE.RingGeometry(140,165,128),
+  new THREE.MeshBasicMaterial({color:0x818cf8,side:THREE.DoubleSide,transparent:true,opacity:0.25,depthWrite:false,blending:THREE.AdditiveBlending}));
+ring2.rotation.x=Math.PI/2.5+0.15; planetGroup.add(ring2);
+
+function makeTitle(){
+  const c=document.createElement('canvas'); c.width=2048; c.height=384;
+  const g=c.getContext('2d');
+  g.font='bold 130px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.shadowColor='#e879f9'; g.shadowBlur=60; g.fillStyle='#fff';
+  g.fillText('✨ Rocío ✨',1024,192);
+  return new THREE.CanvasTexture(c);
+}
+const titleSp=new THREE.Sprite(new THREE.SpriteMaterial({map:makeTitle(),transparent:true,depthWrite:false}));
+titleSp.scale.set(240,45,1); titleSp.position.set(0,88,0); planetGroup.add(titleSp);
+
+// ============================================================
+//  SORAKA – arte procedural 100% canvas, sin imágenes externas
+// ============================================================
+const sorakaSprites=[];
+
+// Helper: rounded rect compatible con todos los navegadores
+function rr(g,x,y,w,h,r){
+  g.beginPath();
+  g.moveTo(x+r,y);
+  g.lineTo(x+w-r,y); g.quadraticCurveTo(x+w,y,x+w,y+r);
+  g.lineTo(x+w,y+h-r); g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  g.lineTo(x+r,y+h); g.quadraticCurveTo(x,y+h,x,y+h-r);
+  g.lineTo(x,y+r); g.quadraticCurveTo(x,y,x+r,y);
+  g.closePath();
+}
+
+// Datos de cada skin: colores bg, acento, emoji central, descripción
+const SKIN_DATA=[
+  {name:'Starchild',   bg:['#0a0020','#1a0533','#2d0a5c'], accent:'#c084fc', star:'⭐', desc:'La hija de las estrellas'},
+  {name:'Celestine',   bg:['#001a0a','#0a2d1a','#0d4a28'], accent:'#6ee7b7', star:'🌿', desc:'Guardiana celestial'},
+  {name:'Divine',      bg:['#1a0a00','#3d1a00','#5c2d00'], accent:'#fbbf24', star:'☀',  desc:'Divinidad dorada'},
+  {name:'Reaper',      bg:['#050505','#0f0010','#1a001a'], accent:'#a855f7', star:'💀', desc:'La segadora eterna'},
+  {name:'Pajama Guardian',bg:['#001a2d','#002d4a','#003d5c'],accent:'#7dd3fc', star:'🌙', desc:'Guardiana del sueño'},
+  {name:'Star Guardian',bg:['#0a0028','#1a0050','#2d008a'], accent:'#e879f9', star:'💫', desc:'Guardiana estelar'},
+  {name:'Dawnbringer', bg:['#1a0000','#3d0a00','#5c1a00'], accent:'#f97316', star:'🌅', desc:'La que trae el alba'},
+  {name:'Order of the Banana',bg:['#1a1a00','#2d2d00','#3d3a00'],accent:'#facc15', star:'🍌', desc:'Orden del Plátano'},
+];
+
+function makeSorakaCard(i){
+  const W=400, H=560;
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  const g=c.getContext('2d');
+  const sd=SKIN_DATA[i];
+
+  // Fondo con gradiente vertical
+  const bgGr=g.createLinearGradient(0,0,0,H);
+  bgGr.addColorStop(0, sd.bg[0]);
+  bgGr.addColorStop(0.5, sd.bg[1]);
+  bgGr.addColorStop(1, sd.bg[2]);
+  g.fillStyle=bgGr;
+  rr(g,6,6,W-12,H-12,18); g.fill();
+
+  // Partículas de fondo (estrellitas)
+  for(let p=0;p<60;p++){
+    const px=Math.random()*W, py=Math.random()*H;
+    const pr=0.5+Math.random()*1.5;
+    g.beginPath(); g.arc(px,py,pr,0,Math.PI*2);
+    g.fillStyle=`rgba(255,255,255,${0.2+Math.random()*0.5})`; g.fill();
+  }
+
+  // Aura central
+  const aura=g.createRadialGradient(W/2,H*0.38,0,W/2,H*0.38,130);
+  aura.addColorStop(0, sd.accent+'66');
+  aura.addColorStop(0.5, sd.accent+'22');
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle=aura; g.fillRect(0,0,W,H);
+
+  // Círculo de resplandor central
+  const glow=g.createRadialGradient(W/2,H*0.36,0,W/2,H*0.36,75);
+  glow.addColorStop(0, sd.accent+'aa');
+  glow.addColorStop(0.4, sd.accent+'44');
+  glow.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=glow; g.beginPath(); g.arc(W/2,H*0.36,75,0,Math.PI*2); g.fill();
+
+  // Emoji principal grande
+  g.font='110px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(sd.star, W/2, H*0.36);
+
+  // Línea divisoria decorativa
+  const lx1=50, lx2=W-50, ly=H*0.58;
+  g.save();
+  g.shadowColor=sd.accent; g.shadowBlur=12;
+  g.strokeStyle=sd.accent; g.lineWidth=1.5; g.globalAlpha=0.7;
+  g.beginPath(); g.moveTo(lx1,ly); g.lineTo(lx2,ly); g.stroke();
+  // Diamante central en la línea
+  g.fillStyle=sd.accent; g.globalAlpha=1;
+  g.beginPath(); g.moveTo(W/2,ly-6); g.lineTo(W/2+6,ly); g.lineTo(W/2,ly+6); g.lineTo(W/2-6,ly); g.closePath(); g.fill();
+  g.restore();
+
+  // Nombre "Soraka"
+  g.save();
+  g.shadowColor=sd.accent; g.shadowBlur=20;
+  g.font='bold 44px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='#ffffff'; g.fillText('Soraka', W/2, H*0.68);
+  g.restore();
+
+  // Nombre de la skin
+  g.save();
+  g.shadowColor=sd.accent; g.shadowBlur=10;
+  g.font='bold 26px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle=sd.accent; g.fillText(sd.name, W/2, H*0.78);
+  g.restore();
+
+  // Descripción pequeña
+  g.font='18px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='rgba(255,255,255,0.55)'; g.fillText(sd.desc, W/2, H*0.86);
+
+  // Pequeños círculos decorativos en las esquinas
+  [[40,45],[W-40,45],[40,H-45],[W-40,H-45]].forEach(([cx,cy])=>{
+    g.save();
+    g.shadowColor=sd.accent; g.shadowBlur=8;
+    g.strokeStyle=sd.accent; g.lineWidth=1.5; g.globalAlpha=0.6;
+    g.beginPath(); g.arc(cx,cy,10,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.arc(cx,cy,3,0,Math.PI*2); g.fillStyle=sd.accent; g.fill();
+    g.restore();
+  });
+
+  // Marco exterior con brillo
+  g.save();
+  g.shadowColor=sd.accent; g.shadowBlur=20;
+  g.strokeStyle=sd.accent; g.lineWidth=2.5;
+  rr(g,6,6,W-12,H-12,18); g.stroke();
+  g.shadowBlur=0;
+  g.strokeStyle='rgba(255,255,255,0.15)'; g.lineWidth=1;
+  rr(g,3,3,W-6,H-6,20); g.stroke();
+  g.restore();
+
+  return c;
+}
+
+const sorakaOrbits = SKIN_DATA.map((_,i)=>{
+  const n = SKIN_DATA.length;
+  const phi = Math.acos(1 - 2*(i+0.5)/n);
+  const theta = Math.PI*(1+Math.sqrt(5))*i;
+  const r = 195 + (i%3)*22;
+  return {phi, theta, r, speed:0.00035+(i*0.00012), floatOffset:i*Math.PI/4};
+});
+
+SKIN_DATA.forEach((_,i)=>{
+  const cardCanvas=makeSorakaCard(i);
+  const tex=new THREE.CanvasTexture(cardCanvas);
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,opacity:0.93});
+  const sp=new THREE.Sprite(mat);
+  const o=sorakaOrbits[i];
+  sp.scale.set(88,123,1);
+  sp.position.set(
+    o.r*Math.sin(o.phi)*Math.cos(o.theta),
+    o.r*Math.cos(o.phi),
+    o.r*Math.sin(o.phi)*Math.sin(o.theta)
+  );
+  sp.userData={...o, index:i};
+  sp.renderOrder=3;
+  scene.add(sp);
+  sorakaSprites.push(sp);
+});
+
+// ============================================================
+//  FRASES – colores por capa
+// ============================================================
+const phraseSprites=[];
+// Capa deep – separada para controlar visibilidad por zoom
+const deepPhraseSprites=[];
+
+const PCOLORS=['#f0abfc','#a5b4fc','#93c5fd','#fbbf24','#6ee7b7','#fda4af','#c4b5fd','#7dd3fc','#f9a8d4','#86efac','#fdba74','#67e8f9'];
+
+function makePhraseTexture(text,color,fontSize=42){
+  const c=document.createElement('canvas');
+  const ctx=c.getContext('2d');
+  let fs=fontSize; ctx.font=`bold ${fs}px Arial`;
+  let tw=ctx.measureText(text).width;
+  while(tw>900&&fs>20){fs-=3;ctx.font=`bold ${fs}px Arial`;tw=ctx.measureText(text).width;}
+  c.width=Math.ceil(tw+80); c.height=80;
+  ctx.font=`bold ${fs}px Arial`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor=color; ctx.shadowBlur=18; ctx.fillStyle='#fff';
+  ctx.fillText(text,c.width/2,40);
+  return new THREE.CanvasTexture(c);
+}
+
+function goldenSpiralPoints(n){
+  const pts=[];
+  for(let i=0;i<n;i++){
+    const phi=Math.acos(1-2*(i+0.5)/n);
+    const theta=Math.PI*(1+Math.sqrt(5))*i;
+    pts.push({phi,theta});
+  }
+  return pts;
+}
+
+// Capa 1: Español – radio base ~105
+const pts_es=goldenSpiralPoints(PHRASES_ES.length);
+PHRASES_ES.forEach((p,i)=>{
+  const color=PCOLORS[i%PCOLORS.length];
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:makePhraseTexture(p,color),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  const r=105+i%3*6;
+  const {phi,theta}=pts_es[i];
+  sp.scale.set(88,16,1);
+  sp.position.set(r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+  sp.userData={phi,theta,radius:r,speed:0.0007+i*0.00003,floatOffset:i*Math.PI*2/PHRASES_ES.length,layer:1};
+  sp.renderOrder=2; scene.add(sp); phraseSprites.push(sp);
+});
+
+// Capa 2: Inglés – radio base ~140
+const pts_en=goldenSpiralPoints(PHRASES_EN.length);
+PHRASES_EN.forEach((p,i)=>{
+  const color=PCOLORS[(i+4)%PCOLORS.length];
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:makePhraseTexture(p,color),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  const r=140+i%3*6;
+  const {phi,theta}=pts_en[i];
+  sp.scale.set(88,16,1);
+  sp.position.set(r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+  sp.userData={phi,theta,radius:r,speed:0.0005+i*0.00002,floatOffset:i*Math.PI*2/PHRASES_EN.length,layer:2};
+  sp.renderOrder=2; scene.add(sp); phraseSprites.push(sp);
+});
+
+// Capa 3: Japonés – radio base ~170
+const pts_jp=goldenSpiralPoints(PHRASES_JP.length);
+PHRASES_JP.forEach((p,i)=>{
+  const color=PCOLORS[(i+8)%PCOLORS.length];
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:makePhraseTexture(p,color),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  const r=170+i%2*8;
+  const {phi,theta}=pts_jp[i];
+  sp.scale.set(80,14,1);
+  sp.position.set(r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+  sp.userData={phi,theta,radius:r,speed:0.0004+i*0.00002,floatOffset:i*Math.PI*2/PHRASES_JP.length,layer:3};
+  sp.renderOrder=2; scene.add(sp); phraseSprites.push(sp);
+});
+
+// Capa 4: Deep – radio base ~260 (solo visible al hacer zoom out)
+// Se distribuyen en una esfera más grande; opacidad controlada por distancia
+const pts_deep=goldenSpiralPoints(PHRASES_DEEP.length);
+PHRASES_DEEP.forEach((p,i)=>{
+  const color=PCOLORS[(i+2)%PCOLORS.length];
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:makePhraseTexture(p,color,36),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));
+  const r=260+i%4*15;
+  const {phi,theta}=pts_deep[i];
+  sp.scale.set(100,18,1);
+  sp.position.set(r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+  sp.userData={phi,theta,radius:r,speed:0.00025+i*0.00001,floatOffset:i*Math.PI*2/PHRASES_DEEP.length,layer:4};
+  sp.renderOrder=2;
+  scene.add(sp);
+  deepPhraseSprites.push(sp);
+});
+
+// ============================================================
+//  COMETAS
+// ============================================================
+const comets=[];
+function spawnComet(){
+  const geo=new THREE.PlaneGeometry(50+Math.random()*30,1.4);
+  const mat=new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(0.75+Math.random()*0.2,1,0.9),transparent:true,opacity:0.85,blending:THREE.AdditiveBlending});
+  const m=new THREE.Mesh(geo,mat);
+  m.position.set(900,Math.random()*400-200,-300-Math.random()*300);
+  m.rotation.z=Math.random()*0.2-0.1;
+  scene.add(m); comets.push({m,v:-9-Math.random()*6,life:220});
+}
+setInterval(()=>{if(Math.random()<0.35)spawnComet();},900);
+
+// ============================================================
+//  LUCES
+// ============================================================
+scene.add(new THREE.AmbientLight(0x1a0533,1.5));
+const keyLight=new THREE.PointLight(0xffffff,2.5,0,2); keyLight.position.set(200,250,300); scene.add(keyLight);
+const rimP=new THREE.PointLight(0xc084fc,1.5,0,2); rimP.position.set(-250,-150,-200); scene.add(rimP);
+const rimB=new THREE.PointLight(0x818cf8,1.2,0,2); rimB.position.set(200,-200,200); scene.add(rimB);
+const rimPk=new THREE.PointLight(0xe879f9,1.0,0,2); rimPk.position.set(-200,200,-100); scene.add(rimPk);
+
+const orbitLights=[
+  {color:0xc084fc,rgb:'200,120,252',radius:280,speed:0.008,h:40,angle:0,light:null,sp:null},
+  {color:0x818cf8,rgb:'130,150,255',radius:320,speed:-0.006,h:-30,angle:2,light:null,sp:null},
+  {color:0xe879f9,rgb:'232,121,249',radius:360,speed:0.005,h:10,angle:4,light:null,sp:null},
+];
+function makeDotTex(rgb){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,0,64,64,60);
+  gr.addColorStop(0,`rgba(${rgb},1)`); gr.addColorStop(0.5,`rgba(${rgb},0.5)`); gr.addColorStop(1,`rgba(${rgb},0)`);
+  g.fillStyle=gr; g.beginPath(); g.arc(64,64,60,0,Math.PI*2); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+orbitLights.forEach(o=>{
+  o.light=new THREE.PointLight(o.color,1.2,0,2); scene.add(o.light);
+  o.sp=new THREE.Sprite(new THREE.SpriteMaterial({map:makeDotTex(o.rgb),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  o.sp.scale.set(44,44,1); scene.add(o.sp);
+});
+
+// ============================================================
+//  CONTROLES
+// ============================================================
+let dragging=false,lastX=0,lastY=0,lastTouchDist=0;
+const ov=document.getElementById('overlay');
+ov.addEventListener('mousedown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;});
+ov.addEventListener('mousemove',e=>{if(!dragging)return;rotY-=(e.clientX-lastX)/innerWidth*3;rotX=Math.max(-1.3,Math.min(1.3,rotX-(e.clientY-lastY)/innerHeight*2.5));lastX=e.clientX;lastY=e.clientY;});
+ov.addEventListener('mouseup',()=>dragging=false);
+ov.addEventListener('mouseleave',()=>dragging=false);
+ov.addEventListener('wheel',e=>{targetDist=Math.max(572,Math.min(1500,targetDist+e.deltaY*0.5));},{passive:true});
+ov.addEventListener('touchstart',e=>{if(e.touches.length===1){dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}},{passive:true});
+ov.addEventListener('touchmove',e=>{
+  if(e.touches.length===1&&dragging){
+    rotY-=(e.touches[0].clientX-lastX)/innerWidth*3;
+    rotX=Math.max(-1.3,Math.min(1.3,rotX-(e.touches[0].clientY-lastY)/innerHeight*2.5));
+    lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+  }else if(e.touches.length===2){
+    const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+    const d=Math.sqrt(dx*dx+dy*dy);
+    if(lastTouchDist)targetDist=Math.max(572,Math.min(1500,targetDist+(lastTouchDist-d)*0.5));
+    lastTouchDist=d;
+  }
+},{passive:true});
+ov.addEventListener('touchend',()=>{dragging=false;lastTouchDist=0;});
+
+// ============================================================
+//  LOOP DE ANIMACIÓN
+// ============================================================
+let t=0;
+const zoomLabelEl=document.getElementById('zoom-label');
+
+// Umbrales para la capa deep
+const DEEP_START=700;   // empieza a aparecer
+const DEEP_FULL=1000;   // totalmente visible
+
+function tick(){
+  requestAnimationFrame(tick); t+=0.01;
+
+  stars1.material.opacity=0.85+0.12*Math.sin(t*0.7);
+  stars3.material.opacity=0.5+0.15*Math.cos(t*0.9);
+
+  planetMesh.rotation.y+=0.002;
+  const pulse=1+0.028*Math.sin(t*2.5);
+  planetGroup.scale.set(pulse,pulse,pulse);
+  planetGroup.rotation.y+=0.001;
+  ring.rotation.z+=0.003; ring2.rotation.z-=0.002;
+
+  orbitLights.forEach(o=>{
+    o.angle+=o.speed;
+    const x=o.radius*Math.cos(o.angle),z=o.radius*Math.sin(o.angle);
+    o.light.position.set(x,o.h,z); o.sp.position.set(x,o.h,z);
+    o.sp.material.opacity=0.55+0.3*Math.sin(t*2+o.angle);
+  });
+
+  const zoomFactor = camDist / 520;
+
+  // Factor de opacidad para frases de zoom profundo (0 → 1 entre DEEP_START y DEEP_FULL)
+  const deepFade = Math.max(0, Math.min(1, (camDist - DEEP_START)/(DEEP_FULL - DEEP_START)));
+
+  // Actualizar label
+  zoomLabelEl.textContent='Zoom: ×'+(camDist/520).toFixed(1);
+
+  phraseSprites.forEach(s=>{
+    s.userData.theta += s.userData.speed;
+    const {phi,theta,radius,floatOffset,layer}=s.userData;
+    const floatAmp  = layer===1 ? 7 : layer===2 ? 10 : 6;
+    const floatFreq = layer===1 ? 0.8: layer===2 ? 0.65: 0.95;
+    const r = radius * zoomFactor;
+    s.position.set(
+      r*Math.sin(phi)*Math.cos(theta),
+      r*Math.cos(phi) + Math.sin(t*floatFreq+floatOffset)*floatAmp*zoomFactor,
+      r*Math.sin(phi)*Math.sin(theta)
+    );
+    const sw=layer===3?80:88, sh=layer===3?14:16;
+    s.scale.set(sw*zoomFactor, sh*zoomFactor, 1);
+    s.material.opacity = 0.65+0.35*Math.sin(t*1.1+floatOffset);
+  });
+
+  // Capa deep: aparecen cuando se aleja bastante
+  deepPhraseSprites.forEach(s=>{
+    s.userData.theta += s.userData.speed;
+    const {phi,theta,radius,floatOffset}=s.userData;
+    const r = radius * zoomFactor;
+    s.position.set(
+      r*Math.sin(phi)*Math.cos(theta),
+      r*Math.cos(phi) + Math.sin(t*0.6+floatOffset)*12*zoomFactor,
+      r*Math.sin(phi)*Math.sin(theta)
+    );
+    s.scale.set(100*zoomFactor, 18*zoomFactor, 1);
+    // Opacidad: combinación de fade por zoom + pulso suave
+    s.material.opacity = deepFade * (0.55 + 0.45*Math.sin(t*0.9+floatOffset));
+  });
+
+  sorakaSprites.forEach(s=>{
+    s.userData.theta += s.userData.speed;
+    const {phi,theta,radius,floatOffset}=s.userData;
+    const r = radius * zoomFactor;
+    s.position.set(
+      r*Math.sin(phi)*Math.cos(theta),
+      r*Math.cos(phi) + Math.sin(t*0.45+floatOffset)*14*zoomFactor,
+      r*Math.sin(phi)*Math.sin(theta)
+    );
+    s.scale.set(88*zoomFactor, 123*zoomFactor, 1);
+    s.material.opacity = 0.90+0.10*Math.sin(t*0.75+floatOffset);
+  });
+
+  if(scene.userData.dust){scene.userData.dust.rotation.y+=0.0008;scene.userData.dust.rotation.x+=0.0003;}
+
+  for(let i=comets.length-1;i>=0;i--){
+    const cm=comets[i]; cm.m.position.x+=cm.v; cm.m.position.y+=cm.v*0.08;
+    cm.life--; cm.m.material.opacity*=0.994;
+    if(cm.life<=0||cm.m.position.x<-1000){scene.remove(cm.m);comets.splice(i,1);}
+  }
+
+  camDist+=(targetDist-camDist)*0.06;
+  const cx=Math.cos(rotX),sx=Math.sin(rotX),cy=Math.cos(rotY),sy=Math.sin(rotY);
+  camera.position.set(camDist*sy*cx, camDist*sx, camDist*cy*cx);
+  camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+tick();
+
+// ============================================================
+//  REPRODUCTOR
+// ============================================================
+const playbtn=document.getElementById('playbtn');
+const progressEl=document.getElementById('progress');
+const bar=document.getElementById('bar');
+const ttime=document.getElementById('ttime');
+const aud=document.getElementById('aud');
+let playing=false;
+
+const fmt=s=>(isFinite(s)&&s>=0)?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`:'0:00';
+
+aud.addEventListener('timeupdate',()=>{
+  if(!aud.duration)return;
+  bar.style.width=(aud.currentTime/aud.duration*100).toFixed(2)+'%';
+  ttime.textContent=fmt(aud.currentTime)+' / '+fmt(aud.duration);
+});
+
+playbtn.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(playing){aud.pause();playbtn.textContent='▶';playing=false;}
+  else{aud.play().then(()=>{playbtn.textContent='⏸';playing=true;}).catch(err=>console.warn(err));}
+});
+
+progressEl.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(!isFinite(aud.duration))return;
+  const r=progressEl.getBoundingClientRect();
+  aud.currentTime=(e.clientX-r.left)/r.width*aud.duration;
+});
+</script>
+</body>
+</html>
